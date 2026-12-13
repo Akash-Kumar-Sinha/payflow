@@ -345,6 +345,17 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "RequestBodyTooLarge",
+			data: `{"amount":1050,"currency":"` + strings.Repeat("A", 16*1024) + `"}`,
+			key:  "test-key",
+			code: http.StatusRequestEntityTooLarge,
+			body: APIError{
+				Code:    "request_body_too_large",
+				Message: "request body too large",
+				Details: nil,
+			},
+		},
 	}
 
 	for _, tc := range tcs {
@@ -355,7 +366,7 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 			recorder := sendRequest(ctx, t, handler, []byte(tc.data), tc.key)
 
 			if recorder.Code != tc.code {
-				t.Fatalf("statuc code = %d, want %d", recorder.Code, tc.code)
+				t.Fatalf("status code = %d, want %d", recorder.Code, tc.code)
 			}
 
 			if reflect.DeepEqual(recorder.Body, tc.body) {
