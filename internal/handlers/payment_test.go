@@ -191,8 +191,6 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 	// 1. Start a real Postgres.
 
 	_, db := initPostgres(ctx, t)
-
-	// No idle connections.
 	db.SetMaxIdleConns(2)
 
 	// 2. Initialize the stack using the actual constructors.
@@ -248,5 +246,50 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("payments in db = %d, want 1", count)
+	}
+}
+
+func TestCreatePayment_DeadlineExceeded_Returns504(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. Start a real Postgres.
+
+	_, db := initPostgres(ctx, t)
+	db.SetMaxIdleConns(1)
+
+	// 2. Initialize the stack using the actual constructors.
+
+	handler := initHandler(t, db)
+
+	// 4. Define the request.
+
+	payload := CreatePaymentRequest{
+		Amount:   1050,
+		Currency: "EUR",
+	}
+
+	payloadJSON, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("failed to marshal request body: %v", err)
+	}
+	t.Logf("request body: %s", payloadJSON)
+
+	// 5. Replay simulation.
+
+	rCtx, cancel := context.WithTimeout(ctx, time.Microsecond)
+	defer cancel()
+
+	request := httptest.NewRequestWithContext(rCtx, http.MethodPost, "/payments", bytes.NewBuffer(payloadJSON))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Idempotency-Key", "test-key")
+
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	// 6. Assertions.
+
+	if recorder.Code != http.StatusGatewayTimeout {
+		t.Fatalf("first status = %d, want 504", recorder.Code)
 	}
 }
