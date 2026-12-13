@@ -110,12 +110,12 @@ func initHandler(t *testing.T, db *sql.DB) http.HandlerFunc {
 	return handler
 }
 
-func sendRequest(ctx context.Context, t *testing.T, handler http.HandlerFunc, data []byte) *httptest.ResponseRecorder {
+func sendRequest(ctx context.Context, t *testing.T, handler http.HandlerFunc, data []byte, key string) *httptest.ResponseRecorder {
 	t.Helper()
 
 	request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/payments", bytes.NewBuffer(data))
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Idempotency-Key", "test-key")
+	request.Header.Set("Idempotency-Key", key)
 
 	recorder := httptest.NewRecorder()
 
@@ -160,7 +160,7 @@ func TestCreatePayment_DatabaseDown_Returns503(t *testing.T) {
 	rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	recorder := sendRequest(rCtx, t, handler, payloadJSON)
+	recorder := sendRequest(rCtx, t, handler, payloadJSON, "test-key")
 
 	// 5. Assert the error mapping.
 
@@ -223,8 +223,8 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 	rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	first := sendRequest(rCtx, t, handler, payloadJSON)
-	second := sendRequest(rCtx, t, handler, payloadJSON)
+	first := sendRequest(rCtx, t, handler, payloadJSON, "test-key")
+	second := sendRequest(rCtx, t, handler, payloadJSON, "test-key")
 
 	// 6. Assertions.
 
@@ -275,7 +275,7 @@ func TestCreatePayment_DeadlineExceeded_Returns504(t *testing.T) {
 	rCtx, cancel := context.WithTimeout(ctx, time.Microsecond)
 	defer cancel()
 
-	recorder := sendRequest(rCtx, t, handler, payloadJSON)
+	recorder := sendRequest(rCtx, t, handler, payloadJSON, "test-key")
 
 	// 5. Assertions.
 
@@ -290,12 +290,14 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 	tcs := []struct {
 		name string
 		data string
+		key  string
 		code int
 		body APIError
 	}{
 		{
 			name: "InvalidRequestBody",
 			data: `{"amount": 1050, "currency": "EUR", "unknown": "undefined field"}`,
+			key:  "test-key",
 			code: 400,
 			body: APIError{
 				Code:    "invalid_request_body",
@@ -306,6 +308,7 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 		{
 			name: "ValidationErrors",
 			data: `{"amount": 0, "currency": "EURO"}`,
+			key:  "test-key",
 			code: 400,
 			body: APIError{
 				Code:    "validation_failed",
@@ -326,14 +329,30 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "IdempotencyKeyRequired",
+			data: `{"amount": 1050, "currency": "EUR"}`,
+			key:  "",
+			code: 400,
+			body: APIError{
+				Code:    "invalid_request_body",
+				Message: "invalid request body",
+				Details: []model.FieldError{
+					{
+						Field:   "idempotency_key",
+						Message: "is required",
+					},
+				},
+			},
+		},
 	}
 
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
-			rCtx, cancel := context.WithTimeout(context.Background(), time.Microsecond)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Microsecond)
 			defer cancel()
 
-			recorder := sendRequest(rCtx, t, handler, []byte(tc.data))
+			recorder := sendRequest(ctx, t, handler, []byte(tc.data), tc.key)
 
 			if recorder.Code != tc.code {
 				t.Fatalf("statuc code = %d, want %d", recorder.Code, tc.code)
