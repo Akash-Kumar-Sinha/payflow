@@ -108,6 +108,20 @@ func initHandler(t *testing.T, db *sql.DB) http.HandlerFunc {
 	return handler
 }
 
+func sendRequest(ctx context.Context, t *testing.T, handler http.HandlerFunc, data []byte) *httptest.ResponseRecorder {
+	t.Helper()
+
+	request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/payments", bytes.NewBuffer(data))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Idempotency-Key", "test-key")
+
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	return recorder
+}
+
 func TestCreatePayment_DatabaseDown_Returns503(t *testing.T) {
 	ctx := context.Background()
 
@@ -129,7 +143,7 @@ func TestCreatePayment_DatabaseDown_Returns503(t *testing.T) {
 		t.Fatalf("stop postgres: %v", err)
 	}
 
-	// 4. Send a valid request.
+	// 4. Send a valid request with a timeout.
 
 	payload := CreatePaymentRequest{
 		Amount:   1050,
@@ -140,18 +154,11 @@ func TestCreatePayment_DatabaseDown_Returns503(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to marshal request body: %v", err)
 	}
-	t.Logf("request body: %s", payloadJSON)
 
 	rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	request := httptest.NewRequestWithContext(rCtx, http.MethodPost, "/payments", bytes.NewBuffer(payloadJSON))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Idempotency-Key", "test-key")
-
-	recorder := httptest.NewRecorder()
-
-	handler.ServeHTTP(recorder, request)
+	recorder := sendRequest(rCtx, t, handler, payloadJSON)
 
 	// 5. Assert the error mapping.
 
@@ -212,23 +219,11 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 
 	// 5. Replay simulation.
 
-	send := func() *httptest.ResponseRecorder {
-		rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
+	rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 
-		request := httptest.NewRequestWithContext(rCtx, http.MethodPost, "/payments", bytes.NewBuffer(payloadJSON))
-		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set("Idempotency-Key", "test-key")
-
-		recorder := httptest.NewRecorder()
-
-		handler.ServeHTTP(recorder, request)
-
-		return recorder
-	}
-
-	first := send()
-	second := send()
+	first := sendRequest(rCtx, t, handler, payloadJSON)
+	second := sendRequest(rCtx, t, handler, payloadJSON)
 
 	// 6. Assertions.
 
@@ -261,7 +256,7 @@ func TestCreatePayment_DeadlineExceeded_Returns504(t *testing.T) {
 
 	handler := initHandler(t, db)
 
-	// 4. Define the request.
+	// 3. Define the request.
 
 	payload := CreatePaymentRequest{
 		Amount:   1050,
@@ -274,20 +269,14 @@ func TestCreatePayment_DeadlineExceeded_Returns504(t *testing.T) {
 	}
 	t.Logf("request body: %s", payloadJSON)
 
-	// 5. Replay simulation.
+	// 4. Send a request with a tiny timeout.
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Microsecond)
 	defer cancel()
 
-	request := httptest.NewRequestWithContext(rCtx, http.MethodPost, "/payments", bytes.NewBuffer(payloadJSON))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Idempotency-Key", "test-key")
+	recorder := sendRequest(rCtx, t, handler, payloadJSON)
 
-	recorder := httptest.NewRecorder()
-
-	handler.ServeHTTP(recorder, request)
-
-	// 6. Assertions.
+	// 5. Assertions.
 
 	if recorder.Code != http.StatusGatewayTimeout {
 		t.Fatalf("first status = %d, want 504", recorder.Code)
