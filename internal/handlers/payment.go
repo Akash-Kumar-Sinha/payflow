@@ -123,7 +123,7 @@ func CreatePayment(svc *service.PaymentService) http.HandlerFunc {
 
 		var req CreatePaymentRequest
 		if err := DecodeJSON(w, r, &req); err != nil {
-			respondError(w, r, ErrInvalidBody)
+			respondError(w, r, err)
 			return
 		}
 

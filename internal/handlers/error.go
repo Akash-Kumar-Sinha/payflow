@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	ErrMethodNotAllowed = errors.New("method not allowed")
-	ErrInvalidBody      = errors.New("invalid request body")
+	ErrMethodNotAllowed    = errors.New("method not allowed")
+	ErrInvalidBody         = errors.New("invalid request body")
+	ErrRequestBodyTooLarge = errors.New("request body too large")
 )
 
 type ErrorResponse struct {
@@ -64,6 +65,9 @@ func mapError(err error) (int, APIError, http.Header) {
 
 	if errors.Is(err, ErrInvalidBody) {
 		return http.StatusBadRequest, APIError{Code: "invalid_request_body", Message: "invalid request body"}, nil
+	}
+	if errors.Is(err, ErrRequestBodyTooLarge) {
+		return http.StatusRequestEntityTooLarge, APIError{Code: "request_body_too_large", Message: "request body too large"}, nil
 	}
 	if errors.Is(err, ErrMethodNotAllowed) {
 		return http.StatusBadRequest, APIError{Code: "method_not_allowed", Message: "method not allowed"}, nil
