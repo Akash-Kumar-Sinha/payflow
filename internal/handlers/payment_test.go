@@ -8,10 +8,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ravikirankb/payflow/internal/model"
 	"github.com/ravikirankb/payflow/internal/repository"
 	"github.com/ravikirankb/payflow/internal/service"
 
@@ -215,7 +217,6 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to marshal request body: %v", err)
 	}
-	t.Logf("request body: %s", payloadJSON)
 
 	// 5. Replay simulation.
 
@@ -280,5 +281,67 @@ func TestCreatePayment_DeadlineExceeded_Returns504(t *testing.T) {
 
 	if recorder.Code != http.StatusGatewayTimeout {
 		t.Fatalf("first status = %d, want 504", recorder.Code)
+	}
+}
+
+func TestCreatePayment_BadRequest(t *testing.T) {
+	handler := initHandler(t, nil)
+
+	tcs := []struct {
+		name string
+		data string
+		code int
+		body APIError
+	}{
+		{
+			name: "InvalidRequestBody",
+			data: `{"amount": 1050, "currency": "EUR", "unknown": "undefined field"}`,
+			code: 400,
+			body: APIError{
+				Code:    "invalid_request_body",
+				Message: "invalid request body",
+				Details: nil,
+			},
+		},
+		{
+			name: "ValidationErrors",
+			data: `{"amount": 0, "currency": "EURO"}`,
+			code: 400,
+			body: APIError{
+				Code:    "validation_failed",
+				Message: "request validation failed",
+				Details: []model.FieldError{
+					{
+						Field:   "amount",
+						Message: "must be greater than zero",
+					},
+					{
+						Field:   "currency",
+						Message: "must be a 3-letter ISO code",
+					},
+					{
+						Field:   "currency",
+						Message: "is not supported",
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			rCtx, cancel := context.WithTimeout(context.Background(), time.Microsecond)
+			defer cancel()
+
+			recorder := sendRequest(rCtx, t, handler, []byte(tc.data))
+
+			if recorder.Code != tc.code {
+				t.Fatalf("statuc code = %d, want %d", recorder.Code, tc.code)
+			}
+
+			if reflect.DeepEqual(recorder.Body, tc.body) {
+				t.Fatalf("body = %s, want %s", recorder.Body.String(), tc.body)
+			}
+		})
 	}
 }
