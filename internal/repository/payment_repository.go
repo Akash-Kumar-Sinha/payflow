@@ -34,6 +34,7 @@ var (
 	ErrDatabaseUnavailable = errors.New("database unavailable")
 	ErrDatabaseTimeout     = errors.New("database timeout")
 	ErrDatabaseError       = errors.New("database error")
+	ErrConstraintViolation = errors.New("constraint violation")
 )
 
 func ClassifyError(err error) error {
@@ -57,8 +58,11 @@ func ClassifyError(err error) error {
 	// PostgreSQL errors.
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
-		if pgErr.Code == "23505" {
+		switch pgErr.Code {
+		case "23505":
 			return fmt.Errorf("%w: %w", ErrAlreadyExists, err)
+		case "23514", "23502":
+			return fmt.Errorf("%w: %w", ErrConstraintViolation, err)
 		}
 
 		return fmt.Errorf("%w: %w", ErrDatabaseError, err)

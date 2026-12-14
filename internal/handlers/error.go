@@ -88,6 +88,9 @@ func mapError(err error) (int, APIError, http.Header) {
 	if errors.Is(err, repository.ErrNotFound) {
 		return http.StatusNotFound, APIError{Code: "not_found", Message: "payment not found"}, nil
 	}
+	if errors.Is(err, repository.ErrConstraintViolation) {
+		return http.StatusUnprocessableEntity, APIError{Code: "constraint_violation", Message: "the request violates a data rule"}, nil
+	}
 
 	if errors.Is(err, repository.ErrDatabaseUnavailable) || errors.Is(err, repository.ErrDatabaseTimeout) {
 		return http.StatusServiceUnavailable,
