@@ -166,7 +166,7 @@ func TestCreatePayment_DatabaseDown_Returns503(t *testing.T) {
 
 	// Expected vs actual status codes.
 	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503; body: %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("status = %d, want 503", recorder.Code)
 	}
 
 	// Expected vs actual Retry-After values.
@@ -200,7 +200,8 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 	// 1. Start a real Postgres.
 
 	_, db := initPostgres(ctx, t)
-	db.SetMaxIdleConns(2)
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 
 	// 2. Initialize the stack using the actual constructors.
 
@@ -280,7 +281,7 @@ func TestCreatePayment_DeadlineExceeded_Returns504(t *testing.T) {
 	// 5. Assertions.
 
 	if recorder.Code != http.StatusGatewayTimeout {
-		t.Fatalf("first status = %d, want 504", recorder.Code)
+		t.Fatalf("status = %d, want 504", recorder.Code)
 	}
 }
 
@@ -360,7 +361,7 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Microsecond)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 
 			recorder := sendRequest(ctx, t, handler, []byte(tc.data), tc.key)
