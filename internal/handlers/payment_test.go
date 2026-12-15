@@ -246,6 +246,67 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 	}
 }
 
+func TestCreatePayment_Conflict_Returns409(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. Start a real Postgres.
+
+	_, db := initPostgres(ctx, t)
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
+	// 2. Initialize the stack using the actual constructors.
+
+	handler := initHandler(t, db)
+
+	// 4. Define the request.
+
+	payload1 := CreatePaymentRequest{
+		Amount:   1050,
+		Currency: "EUR",
+	}
+	payload2 := CreatePaymentRequest{
+		Amount:   105,
+		Currency: "EUR",
+	}
+
+	payloadJSON1, err := json.Marshal(payload1)
+	if err != nil {
+		t.Fatalf("failed to marshal request body: %v", err)
+	}
+
+	payloadJSON2, err := json.Marshal(payload2)
+	if err != nil {
+		t.Fatalf("failed to marshal request body: %v", err)
+	}
+
+	// 5. Replay simulation.
+
+	rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	first := sendRequest(rCtx, t, handler, payloadJSON1, "test-key")
+	second := sendRequest(rCtx, t, handler, payloadJSON2, "test-key")
+
+	// 6. Assertions.
+
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first status = %d, want 201", first.Code)
+	}
+	if second.Code != http.StatusConflict {
+		t.Fatalf("second status = %d, want 409", second.Code)
+	}
+
+	// Only one payment row must exist.
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM payments`).Scan(&count); err != nil {
+		t.Fatalf("count payments: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("payments in db = %d, want 1", count)
+	}
+}
+
 func TestCreatePayment_DeadlineExceeded_Returns504(t *testing.T) {
 	ctx := context.Background()
 

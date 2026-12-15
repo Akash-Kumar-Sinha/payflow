@@ -9,6 +9,7 @@ import (
 
 	"github.com/ravikirankb/payflow/internal/model"
 	"github.com/ravikirankb/payflow/internal/repository"
+	"github.com/ravikirankb/payflow/internal/service"
 )
 
 var (
@@ -79,6 +80,14 @@ func mapError(err error) (int, APIError, http.Header) {
 			Code:    "validation_failed",
 			Message: "request validation failed",
 			Details: validationErrs.Errors,
+		}, nil
+	}
+
+	if errors.Is(err, service.PaymentConflictError) {
+		return http.StatusConflict, APIError{
+			Code:    "payment_conflict",
+			Message: "payment conflict",
+			Details: "the payment has already been processed",
 		}, nil
 	}
 
