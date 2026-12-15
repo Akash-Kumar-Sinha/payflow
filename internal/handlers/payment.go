@@ -77,7 +77,9 @@ func (req CreatePaymentRequest) Validate() error {
 	if strings.ToUpper(req.Currency) != req.Currency {
 		validationErrors.Add("currency", "must be uppercase")
 	}
-	if !supportedCurrencies[req.Currency] {
+
+	currency := strings.ToUpper(strings.TrimSpace(req.Currency))
+	if !supportedCurrencies[currency] {
 		validationErrors.Add("currency", "is not supported")
 	}
 
