@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 )
 
@@ -24,6 +25,10 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 		}
 
 		return fmt.Errorf("%w: %v", ErrInvalidBody, err)
+	}
+
+	if err := decoder.Decode(dst); err != io.EOF {
+		return fmt.Errorf("%w: request body must contain only a single JSON value", ErrInvalidBody)
 	}
 
 	return nil
