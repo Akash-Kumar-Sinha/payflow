@@ -70,7 +70,7 @@ func mapError(err error) (int, APIError, http.Header) {
 		return http.StatusRequestEntityTooLarge, APIError{Code: "request_body_too_large", Message: "request body too large"}, nil
 	}
 	if errors.Is(err, ErrMethodNotAllowed) {
-		return http.StatusBadRequest, APIError{Code: "method_not_allowed", Message: "method not allowed"}, nil
+		return http.StatusMethodNotAllowed, APIError{Code: "method_not_allowed", Message: "method not allowed"}, nil
 	}
 
 	var validationErrs model.ValidationErrors
