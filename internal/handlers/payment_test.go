@@ -52,7 +52,7 @@ func initPostgres(ctx context.Context, t *testing.T) (*postgres.PostgresContaine
 	// Run creates an instance of the Postgres container type.
 	container, err := postgres.Run(
 		ctx,
-		"postgres:16-alpine",
+		"postgres:16",
 		postgres.WithDatabase("payflow"),
 		postgres.WithUsername("postgres"),
 		postgres.WithPassword("postgres"),
