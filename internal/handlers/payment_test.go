@@ -418,6 +418,17 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 				Details: nil,
 			},
 		},
+		{
+			name: "InvalidRequestBodyEOF",
+			data: `{"amount": 1050, "currency": "EUR"}{"key": "value"}`,
+			key:  "test-key",
+			code: 400,
+			body: APIError{
+				Code:    "invalid_request_body",
+				Message: "invalid request body",
+				Details: nil,
+			},
+		},
 	}
 
 	for _, tc := range tcs {
