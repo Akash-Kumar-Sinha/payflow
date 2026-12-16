@@ -25,7 +25,7 @@ type ErrorResponse struct {
 type APIError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
-	Details any    `json:"details"`
+	Details any    `json:"details,omitempty"`
 }
 
 func writeError(w http.ResponseWriter, status int, message APIError, header http.Header) {
