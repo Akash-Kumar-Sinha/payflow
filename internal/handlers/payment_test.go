@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -361,17 +360,18 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 		data string
 		key  string
 		code int
-		body APIError
+		body ErrorResponse
 	}{
 		{
 			name: "InvalidRequestBody",
 			data: `{"amount": 1050, "currency": "EUR", "unknown": "undefined field"}`,
 			key:  "test-key",
-			code: 400,
-			body: APIError{
-				Code:    "invalid_request_body",
-				Message: "invalid request body",
-				Details: nil,
+			code: http.StatusBadRequest,
+			body: ErrorResponse{
+				Error: APIError{
+					Code:    "invalid_request_body",
+					Message: "invalid request body",
+				},
 			},
 		},
 		{
@@ -379,21 +379,23 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 			data: `{"amount": 0, "currency": "EURO"}`,
 			key:  "test-key",
 			code: 400,
-			body: APIError{
-				Code:    "validation_failed",
-				Message: "request validation failed",
-				Details: []model.FieldError{
-					{
-						Field:   "amount",
-						Message: "must be greater than zero",
-					},
-					{
-						Field:   "currency",
-						Message: "must be a 3-letter ISO code",
-					},
-					{
-						Field:   "currency",
-						Message: "is not supported",
+			body: ErrorResponse{
+				Error: APIError{
+					Code:    "validation_failed",
+					Message: "request validation failed",
+					Details: []model.FieldError{
+						{
+							Field:   "amount",
+							Message: "must be greater than zero",
+						},
+						{
+							Field:   "currency",
+							Message: "must be a 3-letter ISO code",
+						},
+						{
+							Field:   "currency",
+							Message: "is not supported",
+						},
 					},
 				},
 			},
@@ -403,13 +405,15 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 			data: `{"amount": 1050, "currency": "EUR"}`,
 			key:  "",
 			code: 400,
-			body: APIError{
-				Code:    "invalid_request_body",
-				Message: "invalid request body",
-				Details: []model.FieldError{
-					{
-						Field:   "idempotency_key",
-						Message: "is required",
+			body: ErrorResponse{
+				Error: APIError{
+					Code:    "validation_failed",
+					Message: "request validation failed",
+					Details: []model.FieldError{
+						{
+							Field:   "idempotency_key",
+							Message: "is required",
+						},
 					},
 				},
 			},
@@ -419,10 +423,12 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 			data: `{"amount":1050,"currency":"` + strings.Repeat("A", 16*1024) + `"}`,
 			key:  "test-key",
 			code: http.StatusRequestEntityTooLarge,
-			body: APIError{
-				Code:    "request_body_too_large",
-				Message: "request body too large",
-				Details: nil,
+			body: ErrorResponse{
+				Error: APIError{
+					Code:    "request_body_too_large",
+					Message: "request body too large",
+					Details: nil,
+				},
 			},
 		},
 		{
@@ -430,10 +436,12 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 			data: `{"amount": 1050, "currency": "EUR"}{"key": "value"}`,
 			key:  "test-key",
 			code: 400,
-			body: APIError{
-				Code:    "invalid_request_body",
-				Message: "invalid request body",
-				Details: nil,
+			body: ErrorResponse{
+				Error: APIError{
+					Code:    "invalid_request_body",
+					Message: "invalid request body",
+					Details: nil,
+				},
 			},
 		},
 	}
@@ -449,8 +457,23 @@ func TestCreatePayment_BadRequest(t *testing.T) {
 				t.Fatalf("status code = %d, want %d", recorder.Code, tc.code)
 			}
 
-			if reflect.DeepEqual(recorder.Body, tc.body) {
-				t.Fatalf("body = %s, want %s", recorder.Body.String(), tc.body)
+			var got ErrorResponse
+			if err := json.NewDecoder(recorder.Body).Decode(&got); err != nil {
+				t.Fatalf("failed to decode response body: %v", err)
+			}
+
+			if got.Error.Code != tc.body.Error.Code {
+				t.Fatalf("error code = %v, want %v", got.Error.Code, tc.body.Error.Code)
+			}
+
+			if got.Error.Message != tc.body.Error.Message {
+				t.Fatalf("error message = %v, want %v", got.Error.Message, tc.body.Error.Message)
+			}
+
+			gotDetails, _ := json.Marshal(got.Error.Details)
+			wantDetails, _ := json.Marshal(tc.body.Error.Details)
+			if string(gotDetails) != string(wantDetails) {
+				t.Fatalf("error details = %s, want %s", gotDetails, wantDetails)
 			}
 		})
 	}
