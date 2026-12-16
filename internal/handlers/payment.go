@@ -153,12 +153,17 @@ func CreatePayment(svc *service.PaymentService) http.HandlerFunc {
 		}
 
 		status := http.StatusCreated
+		replayed := "false"
+
 		if payment.Replayed {
 			status = http.StatusOK
+			replayed = "true"
 		}
 
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Idempotency-Replayed", replayed)
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(payment)
+
+		_ = json.NewEncoder(w).Encode(payment.Payment)
 	}
 }

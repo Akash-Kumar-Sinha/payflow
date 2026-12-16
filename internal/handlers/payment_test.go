@@ -236,6 +236,13 @@ func TestCreatePayment_Replay_Returns201And200(t *testing.T) {
 		t.Fatalf("second status = %d, want 200", second.Code)
 	}
 
+	if first.Header().Get("Idempotency-Replayed") != "false" {
+		t.Fatal("first request should not be a replay")
+	}
+	if second.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatal("second request should not be a replay")
+	}
+
 	// Only one payment row must exist.
 	var count int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM payments`).Scan(&count); err != nil {
